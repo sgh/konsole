@@ -20,6 +20,7 @@
 #include <QVector>
 
 // Konsole
+#include "RingVector.h"
 #include "characters/Character.h"
 #include "konsoleprivate_export.h"
 
@@ -810,7 +811,7 @@ private:
     int _columns;
 
     typedef QVector<Character> ImageLine; // [0..columns]
-    std::vector<ImageLine> _screenLines; // [lines]
+    RingVector<ImageLine> _screenLines; // [lines]
     int _screenLinesSize; // _screenLines.size()
 
     int _scrolledLines;
@@ -823,7 +824,7 @@ private:
     bool _isResize;
     bool _enableReflowLines;
 
-    std::vector<LineProperty> _lineProperties;
+    RingVector<LineProperty> _lineProperties;
     LineProperty linePropertiesAt(unsigned int line);
 
     // history buffer ---------------

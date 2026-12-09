@@ -25,6 +25,8 @@ private Q_SLOTS:
     void testCJKBlockSelection();
     void testCursorPosition();
     void testDisplayAsciiRun();
+    void testRingVectorRotate();
+    void benchmarkScroll();
 
 private:
     void doLargeScreenCopyVerification(const QString &putToScreen, const QString &expectedSelection);

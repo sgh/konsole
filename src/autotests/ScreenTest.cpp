@@ -12,6 +12,7 @@
 #include <QRandomGenerator>
 #include <QTest>
 
+#include "../RingVector.h"
 #include "../history/compact/CompactHistoryType.h"
 
 using namespace Konsole;
@@ -302,6 +303,46 @@ void ScreenTest::testDisplayAsciiRun()
         for (int i = 0; i < total; ++i) {
             QCOMPARE(propsA[i].flags.all, propsB[i].flags.all);
             QCOMPARE(propsA[i].length, propsB[i].length);
+        }
+    }
+}
+
+// RingVector::rotate() must match std::rotate() for every range and start offset
+void ScreenTest::testRingVectorRotate()
+{
+    for (size_t size = 1; size <= 7; ++size) {
+        for (size_t offset = 0; offset < size; ++offset) {
+            for (size_t first = 0; first < size; ++first) {
+                for (size_t middle = first; middle <= size; ++middle) {
+                    for (size_t last = middle; last <= size; ++last) {
+                        RingVector<int> ring(size);
+                        std::vector<int> expected(size);
+                        for (size_t i = 0; i < size; ++i) {
+                            ring[i] = expected[i] = int(i);
+                        }
+                        ring.rotate(0, offset, size);
+                        std::rotate(expected.begin(), expected.begin() + offset, expected.end());
+
+                        ring.rotate(first, middle, last);
+                        std::rotate(expected.begin() + first, expected.begin() + middle, expected.begin() + last);
+                        for (size_t i = 0; i < size; ++i) {
+                            QCOMPARE(ring[i], expected[i]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Scrolling the whole screen must not take time proportional to its height
+void ScreenTest::benchmarkScroll()
+{
+    Screen screen(200, 80);
+    screen.setCursorYX(200, 1);
+    QBENCHMARK {
+        for (int i = 0; i < 100000; ++i) {
+            screen.index();
         }
     }
 }

@@ -1658,24 +1658,10 @@ void Screen::moveImage(int dest, int sourceBegin, int sourceEnd)
     const int destY = dest / _columns;
     const int srcY = sourceBegin / _columns;
     if (dest < sourceBegin) {
-        /**
-         * This is basically a left rotate.
-         *
-         * - "dest -> src" is the range of lines we want to move to the end
-         * - "lines" is the range of lines that will be rotated
-         *
-         * we take lines [destY, srcY] and move them to the end of 'lines'.
-         * Then we remove the now moved-from lines [destY, srcY].
-         *
-         * std::rotate can be used here but it is slower than this approach.
-         */
-        auto from = std::make_move_iterator(_screenLines.begin() + destY);
-        auto to = std::make_move_iterator(_screenLines.begin() + srcY);
-
-        _screenLines.insert(_screenLines.begin() + lines + srcY, from, to);
-        _screenLines.erase(_screenLines.begin() + destY, _screenLines.begin() + srcY);
-
-        std::rotate(_lineProperties.begin() + destY, _lineProperties.begin() + srcY, _lineProperties.begin() + srcY + lines);
+        // Move lines [destY, srcY) to the end of the range; O(1) per line
+        // when scrolling the whole screen
+        _screenLines.rotate(destY, srcY, srcY + lines);
+        _lineProperties.rotate(destY, srcY, srcY + lines);
     } else {
         for (int i = lines; i >= 0; --i) {
             _screenLines[destY + i] = std::move(_screenLines[srcY + i]);

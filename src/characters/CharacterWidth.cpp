@@ -21,6 +21,8 @@
 
 #include "CharacterWidth.h"
 
+#include <array>
+
 struct Range {
     uint first, last;
 };
@@ -130,12 +132,8 @@ static constexpr const RangeLut RANGE_LUT_LIST[] = {
 static constexpr const int RANGE_LUT_LIST_SIZE = 4;
 /* clang-format on */
 
-int characterWidth(uint ucs4)
+static constexpr int searchCharacterWidth(uint ucs4)
 {
-    if (Q_LIKELY(ucs4 < sizeof(DIRECT_LUT))) {
-        return DIRECT_LUT[ucs4];
-    }
-
     for (auto rl = RANGE_LUT_LIST; rl->lut != nullptr; ++rl) {
         int l = 0;
         int r = rl->size - 1;
@@ -152,4 +150,23 @@ int characterWidth(uint ucs4)
     }
 
     return RANGE_LUT_LIST[RANGE_LUT_LIST_SIZE - 1].width;
+}
+
+// The binary searches are too slow for displaying text, so look up the
+// characters of the Basic Multilingual Plane in a table computed at compile time
+static constexpr std::array<int8_t, 0x10000> BMP_LUT = [] {
+    std::array<int8_t, 0x10000> table{};
+    for (uint c = 0; c < table.size(); ++c) {
+        table[c] = int8_t(c < sizeof(DIRECT_LUT) ? DIRECT_LUT[c] : searchCharacterWidth(c));
+    }
+    return table;
+}();
+
+int characterWidth(uint ucs4)
+{
+    if (Q_LIKELY(ucs4 < BMP_LUT.size())) {
+        return BMP_LUT[ucs4];
+    }
+
+    return searchCharacterWidth(ucs4);
 }

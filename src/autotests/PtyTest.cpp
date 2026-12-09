@@ -81,6 +81,32 @@ void PtyTest::testRunProgram()
     pty.close();
 }
 
+// Stream a large amount of output through a real pty and make sure no data is
+// lost or reordered.
+void PtyTest::testLargeOutput()
+{
+    constexpr qsizetype size = 64 * 1024 * 1024;
+
+    Pty pty;
+    qsizetype received = 0;
+    bool valid = true;
+    connect(&pty, &Pty::receivedData, this, [&](const char *buffer, int length) {
+        // The output is "0123456789" repeated, verify each byte is where it belongs
+        for (int i = 0; i < length && valid; ++i) {
+            valid = buffer[i] == char('0' + (received + i) % 10);
+        }
+        received += length;
+    });
+
+    const QString script = QStringLiteral("yes 0123456789 | tr -d '\\n' | head -c %1; sleep 1").arg(size);
+    QCOMPARE(pty.start(QStringLiteral("sh"), {QStringLiteral("-c"), script}, {}), 0);
+
+    QTRY_VERIFY_WITH_TIMEOUT(received >= size || !valid, 60000);
+    QVERIFY2(valid, qPrintable(QStringLiteral("unexpected data after %1 bytes").arg(received)));
+    QCOMPARE(received, size);
+    pty.close();
+}
+
 QTEST_GUILESS_MAIN(PtyTest)
 
 #include "moc_PtyTest.cpp"

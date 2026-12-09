@@ -19,6 +19,7 @@ private Q_SLOTS:
 
     void testWidth_data();
     void testWidth();
+    void benchmarkWidth();
 };
 
 }

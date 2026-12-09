@@ -89,3 +89,8 @@ ecm_add_test(
     TerminalDisplayAccessibleTest.cpp
     LINK_LIBRARIES konsoleprivate konsolecolorscheme Qt::Test
 )
+
+# Throughput benchmark for terminal output processing, not run as part of the tests:
+#   KONSOLE_BENCH_MB=256 ./OutputBenchmark
+add_executable(OutputBenchmark OutputBenchmark.cpp)
+target_link_libraries(OutputBenchmark konsoleprivate KF6::Pty Qt::Multimedia Qt::Test)

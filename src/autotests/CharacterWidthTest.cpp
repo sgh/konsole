@@ -60,6 +60,18 @@ void CharacterWidthTest::testWidth()
     QTEST(Character::width(character), "width");
 }
 
+// Every character on screen needs its width
+void CharacterWidthTest::benchmarkWidth()
+{
+    int sum = 0;
+    QBENCHMARK {
+        for (uint c = 0; c < 0x10000; ++c) {
+            sum += Character::width(c);
+        }
+    }
+    QVERIFY(sum != 0);
+}
+
 QTEST_GUILESS_MAIN(CharacterWidthTest)
 
 #include "moc_CharacterWidthTest.cpp"

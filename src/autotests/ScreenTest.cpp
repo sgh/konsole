@@ -271,12 +271,15 @@ void ScreenTest::testDisplayAsciiRun()
             }
         }
 
-        // Two runs, so the second one may start at a pending wrap. repeatChars()
-        // checks the last drawn character.
+        // Two runs in different colors, so the second one may start at a pending
+        // wrap and overwrites cells. repeatChars() checks the last drawn character.
         for (int run = 0; run < 2; ++run) {
             QVector<uint> text(rng.bounded(2 * lines * columns));
             for (uint &c : text) {
                 c = rng.bounded(0x20, 0x7F);
+            }
+            for (Screen *s : {&a, &b}) {
+                s->setForeColor(COLOR_SPACE_SYSTEM, run);
             }
             a.displayAsciiRun(text.constData(), text.size());
             for (uint c : std::as_const(text)) {

@@ -14,6 +14,9 @@
 #include <QFile>
 #include <QTextStream>
 
+// Standard
+#include <array>
+
 // Konsole decoders
 #include <HTMLDecoder.h>
 #include <PlainTextDecoder.h>
@@ -1095,16 +1098,22 @@ void Screen::checkSelection(int from, int to)
     }
 }
 
+// Word flags of each ASCII character
+static constexpr std::array<ExtraFlags, 128> ASCII_WORD_FLAGS = [] {
+    std::array<ExtraFlags, 128> table{};
+    for (uint c = '!'; c <= '~'; ++c) {
+        table[c] = EF_ASCII_WORD;
+    }
+    for (char c : "!#$%()*+-./:<=>?[]^_{|}~") {
+        table[uint(c)] |= EF_CODING_WORD;
+    }
+    table[0] = 0; // the string's terminator
+    return table;
+}();
+
 static ExtraFlags asciiWordFlags(uint c)
 {
-    if (c <= '~' && c > ' ') {
-        if (c == '!' || c == '#' || c == '$' || c == '%' || c == '(' || c == ')' || c == '*' || c == '+' || c == '-' || c == '.' || c == '/' || c == ':'
-            || c == '<' || c == '=' || c == '>' || c == '?' || c == '[' || c == ']' || c == '^' || c == '_' || c == '{' || c == '|' || c == '}' || c == '~') {
-            return EF_ASCII_WORD | EF_CODING_WORD;
-        }
-        return EF_ASCII_WORD;
-    }
-    return 0;
+    return c < ASCII_WORD_FLAGS.size() ? ASCII_WORD_FLAGS[c] : 0;
 }
 
 void Screen::displayCharacter(uint c)
@@ -1388,17 +1397,23 @@ void Screen::displayAsciiRun(const uint *chars, int count)
 
         // Write as many characters as fit on the current line
         const int n = qMax(qMin(count, getScreenLineColumns(_cuY) - _cuX), 1);
-        ImageLine &line = _screenLines[_cuY];
-        if (line.size() < _cuX + n) {
-            line.resize(_cuX + n);
-        }
         _lastPos = loc(_cuX + n - 1, _cuY);
         checkSelection(loc(_cuX, _cuY), _lastPos);
 
+        // Give all cells the current style, then set only what differs per character
         const ExtraFlags flags = setRepl(EF_REAL, _replMode) | SetULColor(0, _currentULColor);
+        const Character style(' ', _effectiveForeground, _effectiveBackground, _effectiveRendition.all, flags);
+        ImageLine &line = _screenLines[_cuY];
+        if (line.size() < _cuX) {
+            line.resize(_cuX);
+        }
+        const int existing = qMin(n, int(line.size()) - _cuX);
+        line.resize(qMax(line.size(), qsizetype(_cuX + n)), style);
         Character *cell = line.data() + _cuX;
+        std::fill(cell, cell + existing, style);
         for (int i = 0; i < n; ++i) {
-            cell[i] = Character(chars[i], _effectiveForeground, _effectiveBackground, _effectiveRendition.all, flags | asciiWordFlags(chars[i]));
+            cell[i].character = chars[i];
+            cell[i].flags = flags | ASCII_WORD_FLAGS[chars[i]];
         }
 
         _lastDrawnChar = chars[n - 1];

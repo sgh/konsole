@@ -1116,6 +1116,32 @@ static ExtraFlags asciiWordFlags(uint c)
     return c < ASCII_WORD_FLAGS.size() ? ASCII_WORD_FLAGS[c] : 0;
 }
 
+static bool isBrahmic(uint c)
+{
+    return c >= 0x900
+        && (c <= 0x109f || (c >= 0x1700 && c <= 0x18af) || (c >= 0x1900 && c <= 0x1aaf) || (c >= 0x1b00 && c <= 0x1c4f) || (c >= 0xa800 && c <= 0xa82f)
+            || (c >= 0xa840 && c <= 0xa95f) || (c >= 0xa980 && c <= 0xaaff) || (c >= 0xabc0 && c <= 0xabff) || (c >= 0x10a00 && c <= 0x10a5f)
+            || (c >= 0x11000 && c <= 0x11fff));
+}
+
+// Whether displayCharacter() puts the printable character @p c into a single
+// cell without combining it or setting flags other than the ASCII word flags
+static bool isSimpleCharacter(uint c)
+{
+    if (c < 0x80) {
+        return true;
+    }
+    static const std::vector<bool> simple = [] {
+        std::vector<bool> table(0x10000);
+        for (uint c = 0xA0; c < table.size(); ++c) {
+            table[c] = Character::width(c) == 1 && QChar::category(c) != QChar::Mark_SpacingCombining && !Character::emoji(c)
+                && !Character::emojiPresentation(c) && !isBrahmic(c);
+        }
+        return table;
+    }();
+    return c < simple.size() && simple[c];
+}
+
 void Screen::displayCharacter(uint c)
 {
     // Note that VT100 does wrapping BEFORE putting the character.
@@ -1336,10 +1362,7 @@ notcombine:
         currentChar.flags |= EF_EMOJI_REPRESENTATION;
     }
     currentChar.flags |= asciiWordFlags(c);
-    if (c >= 0x900
-        && (c <= 0x109f || (c >= 0x1700 && c <= 0x18af) || (c >= 0x1900 && c <= 0x1aaf) || (c >= 0x1b00 && c <= 0x1c4f) || (c >= 0xa800 && c <= 0xa82f)
-            || (c >= 0xa840 && c <= 0xa95f) || (c >= 0xa980 && c <= 0xaaff) || (c >= 0xabc0 && c <= 0xabff) || (c >= 0x10a00 && c <= 0x10a5f)
-            || (c >= 0x11000 && c <= 0x11fff))) {
+    if (isBrahmic(c)) {
         currentChar.flags |= EF_BRAHMIC_WORD;
     }
 
@@ -1376,7 +1399,8 @@ notcombine:
     }
 }
 
-void Screen::displayAsciiRun(const uint *chars, int count)
+template<bool OnlyAscii>
+void Screen::displayRun(const uint *chars, int count)
 {
     if (getMode(MODE_Insert) || _hasGraphics || (_escapeSequenceUrlExtractor && _escapeSequenceUrlExtractor->reading())) {
         for (int i = 0; i < count; ++i) {
@@ -1386,6 +1410,12 @@ void Screen::displayAsciiRun(const uint *chars, int count)
     }
 
     while (count > 0) {
+        if (!OnlyAscii && (!isSimpleCharacter(chars[0]) || (_ignoreWcWidth && chars[0] >= 0x80))) {
+            displayCharacter(chars[0]);
+            ++chars;
+            --count;
+            continue;
+        }
         if (_cuX + 1 > getScreenLineColumns(_cuY)) {
             if (getMode(MODE_Wrap)) {
                 _lineProperties[_cuY].flags.f.wrapped = 1;
@@ -1395,8 +1425,25 @@ void Screen::displayAsciiRun(const uint *chars, int count)
             }
         }
 
-        // Write as many characters as fit on the current line
-        const int n = qMax(qMin(count, getScreenLineColumns(_cuY) - _cuX), 1);
+        // Write as many simple characters as fit on the current line
+        const int fit = qMax(qMin(count, getScreenLineColumns(_cuY) - _cuX), 1);
+        int n = OnlyAscii ? fit : 1;
+        while (n < fit) {
+            // ASCII 8 characters at a time, which the compiler vectorizes
+            bool ascii = n + 8 <= fit;
+            if (ascii) {
+                for (int i = 0; i < 8; ++i) {
+                    ascii &= chars[n + i] < 0x80;
+                }
+            }
+            if (ascii) {
+                n += 8;
+            } else if (isSimpleCharacter(chars[n]) && !(_ignoreWcWidth && chars[n] >= 0x80)) {
+                ++n;
+            } else {
+                break;
+            }
+        }
         _lastPos = loc(_cuX + n - 1, _cuY);
         checkSelection(loc(_cuX, _cuY), _lastPos);
 
@@ -1413,7 +1460,7 @@ void Screen::displayAsciiRun(const uint *chars, int count)
         std::fill(cell, cell + existing, style);
         for (int i = 0; i < n; ++i) {
             cell[i].character = chars[i];
-            cell[i].flags = flags | ASCII_WORD_FLAGS[chars[i]];
+            cell[i].flags = flags | (OnlyAscii ? ASCII_WORD_FLAGS[chars[i]] : asciiWordFlags(chars[i]));
         }
 
         _lastDrawnChar = chars[n - 1];
@@ -1427,6 +1474,16 @@ void Screen::displayAsciiRun(const uint *chars, int count)
         chars += n;
         count -= n;
     }
+}
+
+void Screen::displayAsciiRun(const uint *chars, int count)
+{
+    displayRun<true>(chars, count);
+}
+
+void Screen::displayCharacters(const uint *chars, int count)
+{
+    displayRun<false>(chars, count);
 }
 
 int Screen::scrolledLines() const

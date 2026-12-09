@@ -24,7 +24,7 @@ private Q_SLOTS:
     void testBlockSelection();
     void testCJKBlockSelection();
     void testCursorPosition();
-    void testDisplayAsciiRun();
+    void testDisplayCharacters();
     void testRingVectorRotate();
     void benchmarkScroll();
 

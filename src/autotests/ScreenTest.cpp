@@ -244,16 +244,20 @@ void ScreenTest::testCursorPosition()
     delete screen;
 }
 
-// displayAsciiRun() must give the same result as calling displayCharacter()
+// displayAsciiRun() and displayCharacters() must give the same result as calling displayCharacter()
 // for each character: when wrapping into history, with wrapping disabled, on
-// double-width lines and when overwriting a selection.
-void ScreenTest::testDisplayAsciiRun()
+// double-width lines, when overwriting a selection and when ignoring wcwidth.
+void ScreenTest::testDisplayCharacters()
 {
+    // Characters that are written directly and ones that need
+    // displayCharacter(): wide, combining, Brahmic, emoji, Hangul, ...
+    const uint special[] =
+        {0xA0, 0xAD, 0xE9, 0x3B1, 0x416, 0x4E2D, 0x301, 0x903, 0x915, 0x93F, 0x1CE1, 0x1100, 0x1161, 0xAC00, 0x200D, 0xFE0F, 0x1F600, 0x2764, 0x4DC0};
     QRandomGenerator rng(4711);
     for (int iteration = 0; iteration < 2000; ++iteration) {
         const int lines = rng.bounded(2, 8);
         const int columns = rng.bounded(1, 30);
-        const int option = rng.bounded(4);
+        const int option = rng.bounded(5);
         const int x = rng.bounded(columns);
         const int y = rng.bounded(lines);
         Screen a(lines, columns);
@@ -268,20 +272,27 @@ void ScreenTest::testDisplayAsciiRun()
             } else if (option == 3) {
                 s->setSelectionStart(0, y, false);
                 s->setSelectionEnd(columns - 1, y, false);
+            } else if (option == 4) {
+                s->setIgnoreWcWidth(true);
             }
         }
 
         // Two runs in different colors, so the second one may start at a pending
         // wrap and overwrites cells. repeatChars() checks the last drawn character.
         for (int run = 0; run < 2; ++run) {
+            const bool onlyAscii = rng.bounded(2);
             QVector<uint> text(rng.bounded(2 * lines * columns));
             for (uint &c : text) {
-                c = rng.bounded(0x20, 0x7F);
+                c = onlyAscii || rng.bounded(4) ? rng.bounded(0x20, 0x7F) : special[rng.bounded(int(std::size(special)))];
             }
             for (Screen *s : {&a, &b}) {
                 s->setForeColor(COLOR_SPACE_SYSTEM, run);
             }
-            a.displayAsciiRun(text.constData(), text.size());
+            if (onlyAscii) {
+                a.displayAsciiRun(text.constData(), text.size());
+            } else {
+                a.displayCharacters(text.constData(), text.size());
+            }
             for (uint c : std::as_const(text)) {
                 b.displayCharacter(c);
             }

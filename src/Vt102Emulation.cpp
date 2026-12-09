@@ -762,6 +762,28 @@ void Vt102Emulation::apc_end()
     }
 }
 
+// Returns the end of the run of characters from @p begin on that match @p inRun
+template<typename InRun>
+static qsizetype runEnd(const uint *data, qsizetype begin, qsizetype size, InRun inRun)
+{
+    qsizetype end = begin;
+    // Check 8 characters at a time, which the compiler vectorizes
+    while (end + 8 <= size) {
+        bool allInRun = true;
+        for (int j = 0; j < 8; ++j) {
+            allInRun &= inRun(data[end + j]);
+        }
+        if (!allInRun) {
+            break;
+        }
+        end += 8;
+    }
+    while (end < size && inRun(data[end])) {
+        ++end;
+    }
+    return end;
+}
+
 void Vt102Emulation::receiveChars(const QVector<uint> &chars)
 {
     for (qsizetype i = 0; i < chars.size(); ++i) {
@@ -770,26 +792,23 @@ void Vt102Emulation::receiveChars(const QVector<uint> &chars)
         // early out for displayable characters
         if (_state == Ground && ((cc >= 0x20 && cc <= 0x7E) || cc >= 0xA0)) {
             const CharCodes &charset = _charset[_currentScreen == _screen[1]];
-            if (cc <= 0x7E && !charset.graphic && !charset.pound) {
-                // Plain printable ASCII: hand the whole run to the screen at once
+            if (!charset.graphic && !charset.pound) {
+                // No charset translation: hand the whole run of printable characters to the screen at once
                 const uint *data = chars.constData();
-                qsizetype end = i + 1;
-                // Check 8 characters at a time, which the compiler vectorizes
-                while (end + 8 <= chars.size()) {
-                    bool printable = true;
-                    for (int j = 0; j < 8; ++j) {
-                        printable &= data[end + j] - 0x20 <= 0x7E - 0x20;
-                    }
-                    if (!printable) {
-                        break;
-                    }
-                    end += 8;
+                auto ascii = [](uint c) {
+                    return c - 0x20 <= 0x7E - 0x20;
+                };
+                if (ascii(cc)) {
+                    const qsizetype end = runEnd(data, i + 1, chars.size(), ascii);
+                    _currentScreen->displayAsciiRun(data + i, int(end - i));
+                    i = end - 1;
+                } else {
+                    const qsizetype end = runEnd(data, i + 1, chars.size(), [ascii](uint c) {
+                        return ascii(c) || c >= 0xA0;
+                    });
+                    _currentScreen->displayCharacters(data + i, int(end - i));
+                    i = end - 1;
                 }
-                while (end < chars.size() && data[end] >= 0x20 && data[end] <= 0x7E) {
-                    ++end;
-                }
-                _currentScreen->displayAsciiRun(data + i, int(end - i));
-                i = end - 1;
             } else {
                 _currentScreen->displayCharacter(applyCharset(cc));
             }

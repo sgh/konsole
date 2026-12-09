@@ -418,6 +418,12 @@ public:
     void displayAsciiRun(const uint *chars, int count);
 
     /**
+     * Same as calling displayCharacter() for each of the @p count
+     * printable characters in @p chars (0x20..0x7E and from 0xA0).
+     */
+    void displayCharacters(const uint *chars, int count);
+
+    /**
      * Resizes the image to a new fixed size of @p new_lines by @p new_columns.
      * In the case that @p new_columns is smaller than the current number of columns,
      * existing lines are not truncated.  This prevents characters from being lost
@@ -718,6 +724,8 @@ public:
     QList<int> getCharacterCounts() const;
 
 private:
+    template<bool OnlyAscii>
+    void displayRun(const uint *chars, int count);
     // copies a line of text from the screen or history into a stream using a
     // specified character decoder.  Returns the number of lines actually copied,
     // which may be less than 'count' if (start+count) is more than the number of characters on

@@ -123,19 +123,18 @@ private:
         return _data;
     }
 
-    // std::rotate() for indices relative to the offset, moving each element once
+    // std::rotate() for indices relative to the offset, in place
     void moveLeft(size_t first, size_t middle, size_t last)
     {
-        std::vector<T> moved;
-        moved.reserve(middle - first);
-        for (size_t i = first; i < middle; ++i) {
-            moved.push_back(std::move((*this)[i]));
-        }
-        for (size_t i = middle; i < last; ++i) {
-            (*this)[i - (middle - first)] = std::move((*this)[i]);
-        }
-        for (size_t i = 0; i < moved.size(); ++i) {
-            (*this)[last - moved.size() + i] = std::move(moved[i]);
+        reverse(first, middle);
+        reverse(middle, last);
+        reverse(first, last);
+    }
+
+    void reverse(size_t first, size_t last)
+    {
+        while (first + 1 < last) {
+            std::swap((*this)[first++], (*this)[--last]);
         }
     }
 

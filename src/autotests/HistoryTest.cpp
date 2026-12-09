@@ -218,6 +218,27 @@ void HistoryTest::testHistoryTypeChange()
     QCOMPARE(historyScroll->getLines(), 0);
 }
 
+// HistoryFile buffers writes; reads between them must see all data, both
+// via read() and via the mmap that it switches to once reads outnumber writes.
+void HistoryTest::testHistoryFileInterleavedReadWrite()
+{
+    HistoryScrollFile history;
+    auto lineIsValid = [&](int line) {
+        Character c;
+        history.getCells(line, line % 50, 1, &c);
+        return history.getLineLen(line) == 1 + line % 50 && c == Character(uint('A' + line % 26));
+    };
+
+    for (int line = 0; line < 2000; ++line) {
+        const QVector<Character> cells(1 + line % 50, Character(uint('A' + line % 26)));
+        history.addCells(cells.constData(), cells.size());
+        history.addLine();
+
+        QVERIFY2(lineIsValid(line), qPrintable(QString::number(line)));
+        QVERIFY2(lineIsValid(line / 2), qPrintable(QString::number(line / 2)));
+    }
+}
+
 // Once the history is full, each new line drops the oldest one. That must not
 // take time proportional to the history size.
 void HistoryTest::benchmarkCompactHistoryFull()
@@ -232,6 +253,19 @@ void HistoryTest::benchmarkCompactHistoryFull()
 
     QBENCHMARK {
         for (int i = 0; i < maxLines; ++i) {
+            history.addCells(line, 80);
+            history.addLine();
+        }
+    }
+}
+
+// With unlimited scrollback, every line is appended to a file
+void HistoryTest::benchmarkHistoryFileAdd()
+{
+    HistoryScrollFile history;
+    const Character line[80];
+    QBENCHMARK {
+        for (int i = 0; i < 100000; ++i) {
             history.addCells(line, 80);
             history.addLine();
         }

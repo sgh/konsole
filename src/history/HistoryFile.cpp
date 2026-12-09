@@ -151,7 +151,10 @@ void HistoryFile::add(const char *buffer, qint64 count)
 
     qint64 rc = 0;
 
-    if (!_tmpFile.seek(_length)) {
+    // Only seek when needed: QFileDevice::seek() always flushes the write
+    // buffer, which would turn every added line into write() system calls.
+    // Reads and set() seek, which flushes pending data before accessing it.
+    if (_tmpFile.pos() != _length && !_tmpFile.seek(_length)) {
         perror("HistoryFile::add.seek");
         return;
     }

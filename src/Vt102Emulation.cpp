@@ -764,10 +764,23 @@ void Vt102Emulation::apc_end()
 
 void Vt102Emulation::receiveChars(const QVector<uint> &chars)
 {
-    for (uint cc : chars) {
+    for (qsizetype i = 0; i < chars.size(); ++i) {
+        const uint cc = chars[i];
+
         // early out for displayable characters
         if (_state == Ground && ((cc >= 0x20 && cc <= 0x7E) || cc >= 0xA0)) {
-            _currentScreen->displayCharacter(applyCharset(cc));
+            const CharCodes &charset = _charset[_currentScreen == _screen[1]];
+            if (cc <= 0x7E && !charset.graphic && !charset.pound) {
+                // Plain printable ASCII: hand the whole run to the screen at once
+                qsizetype end = i + 1;
+                while (end < chars.size() && chars[end] >= 0x20 && chars[end] <= 0x7E) {
+                    ++end;
+                }
+                _currentScreen->displayAsciiRun(chars.constData() + i, int(end - i));
+                i = end - 1;
+            } else {
+                _currentScreen->displayCharacter(applyCharset(cc));
+            }
             continue;
         }
 

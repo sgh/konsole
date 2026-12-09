@@ -463,6 +463,20 @@ void Vt102EmulationTest::testBufferedUpdates()
     QCOMPARE(outputChangedSpy.count(), 2);
 }
 
+// Plain text, as when running "cat" on a big file
+void Vt102EmulationTest::benchmarkAsciiOutput()
+{
+    QByteArray text;
+    for (int i = 0; i < 100000; ++i) {
+        text += "line " + QByteArray::number(i) + ": the quick brown fox jumps over the lazy dog\r\n";
+    }
+    TestEmulation em;
+    em.setCodec(TestEmulation::Utf8Codec);
+    QBENCHMARK {
+        em.receiveData(text.constData(), text.size());
+    }
+}
+
 void Vt102EmulationTest::testKittyKeyboardPushPopQuery()
 {
     TestEmulation em;

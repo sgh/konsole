@@ -9,7 +9,10 @@
 
 // Qt
 #include <QString>
+#include <QRandomGenerator>
 #include <QTest>
+
+#include "../history/compact/CompactHistoryType.h"
 
 using namespace Konsole;
 
@@ -238,6 +241,69 @@ void ScreenTest::testCursorPosition()
     doComparePosition(screen, largeScreenLines - 1, 0);
 
     delete screen;
+}
+
+// displayAsciiRun() must give the same result as calling displayCharacter()
+// for each character: when wrapping into history, with wrapping disabled, on
+// double-width lines and when overwriting a selection.
+void ScreenTest::testDisplayAsciiRun()
+{
+    QRandomGenerator rng(4711);
+    for (int iteration = 0; iteration < 2000; ++iteration) {
+        const int lines = rng.bounded(2, 8);
+        const int columns = rng.bounded(1, 30);
+        const int option = rng.bounded(4);
+        const int x = rng.bounded(columns);
+        const int y = rng.bounded(lines);
+        Screen a(lines, columns);
+        Screen b(lines, columns);
+        for (Screen *s : {&a, &b}) {
+            s->setScroll(CompactHistoryType(lines));
+            s->setCursorYX(y + 1, x + 1);
+            if (option == 1) {
+                s->resetMode(MODE_Wrap);
+            } else if (option == 2) {
+                s->setLineProperty(LINE_DOUBLEWIDTH, true);
+            } else if (option == 3) {
+                s->setSelectionStart(0, y, false);
+                s->setSelectionEnd(columns - 1, y, false);
+            }
+        }
+
+        // Two runs, so the second one may start at a pending wrap. repeatChars()
+        // checks the last drawn character.
+        for (int run = 0; run < 2; ++run) {
+            QVector<uint> text(rng.bounded(2 * lines * columns));
+            for (uint &c : text) {
+                c = rng.bounded(0x20, 0x7F);
+            }
+            a.displayAsciiRun(text.constData(), text.size());
+            for (uint c : std::as_const(text)) {
+                b.displayCharacter(c);
+            }
+            a.repeatChars(1);
+            b.repeatChars(1);
+        }
+
+        QCOMPARE(a.getCursorX(), b.getCursorX());
+        QCOMPARE(a.getCursorY(), b.getCursorY());
+        QCOMPARE(a.getHistLines(), b.getHistLines());
+        QCOMPARE(a.selectedText(Screen::PlainText), b.selectedText(Screen::PlainText));
+        const int total = a.getHistLines() + lines;
+        QVector<Character> imageA(total * columns);
+        QVector<Character> imageB(total * columns);
+        a.getImage(imageA.data(), imageA.size(), 0, total - 1);
+        b.getImage(imageB.data(), imageB.size(), 0, total - 1);
+        for (int i = 0; i < imageA.size(); ++i) {
+            QVERIFY(imageA[i] == imageB[i] && imageA[i].flags == imageB[i].flags);
+        }
+        const QVector<LineProperty> propsA = a.getLineProperties(0, total - 1);
+        const QVector<LineProperty> propsB = b.getLineProperties(0, total - 1);
+        for (int i = 0; i < total; ++i) {
+            QCOMPARE(propsA[i].flags.all, propsB[i].flags.all);
+            QCOMPARE(propsA[i].length, propsB[i].length);
+        }
+    }
 }
 
 QTEST_GUILESS_MAIN(ScreenTest)

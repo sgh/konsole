@@ -1095,6 +1095,18 @@ void Screen::checkSelection(int from, int to)
     }
 }
 
+static ExtraFlags asciiWordFlags(uint c)
+{
+    if (c <= '~' && c > ' ') {
+        if (c == '!' || c == '#' || c == '$' || c == '%' || c == '(' || c == ')' || c == '*' || c == '+' || c == '-' || c == '.' || c == '/' || c == ':'
+            || c == '<' || c == '=' || c == '>' || c == '?' || c == '[' || c == ']' || c == '^' || c == '_' || c == '{' || c == '|' || c == '}' || c == '~') {
+            return EF_ASCII_WORD | EF_CODING_WORD;
+        }
+        return EF_ASCII_WORD;
+    }
+    return 0;
+}
+
 void Screen::displayCharacter(uint c)
 {
     // Note that VT100 does wrapping BEFORE putting the character.
@@ -1314,13 +1326,7 @@ notcombine:
     if (Character::emojiPresentation(c)) {
         currentChar.flags |= EF_EMOJI_REPRESENTATION;
     }
-    if (c <= '~' && c > ' ') {
-        currentChar.flags |= EF_ASCII_WORD;
-        if (c == '!' || c == '#' || c == '$' || c == '%' || c == '(' || c == ')' || c == '*' || c == '+' || c == '-' || c == '.' || c == '/' || c == ':'
-            || c == '<' || c == '=' || c == '>' || c == '?' || c == '[' || c == ']' || c == '^' || c == '_' || c == '{' || c == '|' || c == '}' || c == '~') {
-            currentChar.flags |= EF_CODING_WORD;
-        }
-    }
+    currentChar.flags |= asciiWordFlags(c);
     if (c >= 0x900
         && (c <= 0x109f || (c >= 0x1700 && c <= 0x18af) || (c >= 0x1900 && c <= 0x1aaf) || (c >= 0x1b00 && c <= 0x1c4f) || (c >= 0xa800 && c <= 0xa82f)
             || (c >= 0xa840 && c <= 0xa95f) || (c >= 0xa980 && c <= 0xaaff) || (c >= 0xabc0 && c <= 0xabff) || (c >= 0x10a00 && c <= 0x10a5f)
@@ -1358,6 +1364,53 @@ notcombine:
 
     if (_escapeSequenceUrlExtractor) {
         _escapeSequenceUrlExtractor->appendUrlText(c);
+    }
+}
+
+void Screen::displayAsciiRun(const uint *chars, int count)
+{
+    if (getMode(MODE_Insert) || _hasGraphics || (_escapeSequenceUrlExtractor && _escapeSequenceUrlExtractor->reading())) {
+        for (int i = 0; i < count; ++i) {
+            displayCharacter(chars[i]);
+        }
+        return;
+    }
+
+    while (count > 0) {
+        if (_cuX + 1 > getScreenLineColumns(_cuY)) {
+            if (getMode(MODE_Wrap)) {
+                _lineProperties[_cuY].flags.f.wrapped = 1;
+                nextLine();
+            } else {
+                _cuX = qMax(getScreenLineColumns(_cuY) - 1, 0);
+            }
+        }
+
+        // Write as many characters as fit on the current line
+        const int n = qMax(qMin(count, getScreenLineColumns(_cuY) - _cuX), 1);
+        ImageLine &line = _screenLines[_cuY];
+        if (line.size() < _cuX + n) {
+            line.resize(_cuX + n);
+        }
+        _lastPos = loc(_cuX + n - 1, _cuY);
+        checkSelection(loc(_cuX, _cuY), _lastPos);
+
+        const ExtraFlags flags = setRepl(EF_REAL, _replMode) | SetULColor(0, _currentULColor);
+        Character *cell = line.data() + _cuX;
+        for (int i = 0; i < n; ++i) {
+            cell[i] = Character(chars[i], _effectiveForeground, _effectiveBackground, _effectiveRendition.all, flags | asciiWordFlags(chars[i]));
+        }
+
+        _lastDrawnChar = chars[n - 1];
+        _cuX += n;
+        if (_replMode != REPL_None && std::make_pair(_cuY, _cuX) >= _replModeEnd) {
+            _replModeEnd = std::make_pair(_cuY, _cuX);
+        }
+        if (_lineProperties[_cuY].length < _cuX) {
+            _lineProperties[_cuY].length = _cuX;
+        }
+        chars += n;
+        count -= n;
     }
 }
 

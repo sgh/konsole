@@ -411,6 +411,12 @@ public:
     void displayCharacter(uint c);
 
     /**
+     * Same as calling displayCharacter() for each of the @p count
+     * characters in @p chars, which must all be printable ASCII (0x20..0x7E).
+     */
+    void displayAsciiRun(const uint *chars, int count);
+
+    /**
      * Resizes the image to a new fixed size of @p new_lines by @p new_columns.
      * In the case that @p new_columns is smaller than the current number of columns,
      * existing lines are not truncated.  This prevents characters from being lost

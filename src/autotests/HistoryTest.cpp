@@ -218,6 +218,26 @@ void HistoryTest::testHistoryTypeChange()
     QCOMPARE(historyScroll->getLines(), 0);
 }
 
+// Once the history is full, each new line drops the oldest one. That must not
+// take time proportional to the history size.
+void HistoryTest::benchmarkCompactHistoryFull()
+{
+    constexpr int maxLines = 100000;
+    CompactHistoryScroll history(maxLines);
+    const Character line[80];
+    for (int i = 0; i < maxLines; ++i) {
+        history.addCells(line, 80);
+        history.addLine();
+    }
+
+    QBENCHMARK {
+        for (int i = 0; i < maxLines; ++i) {
+            history.addCells(line, 80);
+            history.addLine();
+        }
+    }
+}
+
 QTEST_MAIN(HistoryTest)
 
 #include "moc_HistoryTest.cpp"

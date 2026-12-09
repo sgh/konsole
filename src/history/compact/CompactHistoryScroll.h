@@ -70,7 +70,7 @@ private:
      * This buffer contains the data about each line
      * The size of this buffer is the number of lines we have.
      */
-    std::vector<LineData> _lineDatas;
+    std::deque<LineData> _lineDatas;
     unsigned int _indexBias = 0;
 
     /**

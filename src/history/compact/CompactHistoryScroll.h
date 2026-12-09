@@ -8,9 +8,9 @@
 #ifndef COMPACTHISTORYSCROLL_H
 #define COMPACTHISTORYSCROLL_H
 
+#include "RingBuffer.h"
 #include "history/HistoryScroll.h"
 #include "konsoleprivate_export.h"
-#include <deque>
 
 namespace Konsole
 {
@@ -44,7 +44,7 @@ private:
     /**
      * This is the actual buffer that contains the cells
      */
-    std::deque<Character> _cells;
+    RingBuffer<Character> _cells;
 
     /**
      * Each entry contains the start of the next line and the current line's
@@ -70,7 +70,7 @@ private:
      * This buffer contains the data about each line
      * The size of this buffer is the number of lines we have.
      */
-    std::deque<LineData> _lineDatas;
+    RingBuffer<LineData> _lineDatas;
     unsigned int _indexBias = 0;
 
     /**

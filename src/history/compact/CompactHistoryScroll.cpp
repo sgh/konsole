@@ -22,9 +22,9 @@ void CompactHistoryScroll::removeLinesFromTop(size_t lines)
 {
     if (_lineDatas.size() > 1) {
         const unsigned int removing = _lineDatas.at(lines - 1).index;
-        _lineDatas.erase(_lineDatas.begin(), _lineDatas.begin() + lines);
+        _lineDatas.popFront(lines);
 
-        _cells.erase(_cells.begin(), _cells.begin() + (removing - _indexBias));
+        _cells.popFront(removing - _indexBias);
         _indexBias = removing;
     } else {
         _lineDatas.clear();
@@ -34,7 +34,7 @@ void CompactHistoryScroll::removeLinesFromTop(size_t lines)
 
 void CompactHistoryScroll::addCells(const Character a[], const int count)
 {
-    _cells.insert(_cells.end(), a, a + count);
+    _cells.append(a, count);
 
     // store the (biased) start of next line + default flag
     // the flag is later updated when addLine is called
@@ -47,7 +47,7 @@ void CompactHistoryScroll::addCells(const Character a[], const int count)
 
 void CompactHistoryScroll::addCellsMove(Character characters[], const int count)
 {
-    std::move(characters, characters + count, std::back_inserter(_cells));
+    _cells.append(characters, count);
 
     // store the (biased) start of next line + default flag
     // the flag is later updated when addLine is called
@@ -93,9 +93,7 @@ void CompactHistoryScroll::getCells(const int lineNumber, const int startColumn,
     Q_ASSERT(startColumn >= 0);
     Q_ASSERT(startColumn <= lineLen(lineNumber) - count);
 
-    auto startCopy = _cells.begin() + startOfLine(lineNumber) + startColumn;
-    auto endCopy = startCopy + count;
-    std::copy(startCopy, endCopy, buffer);
+    _cells.copy(startOfLine(lineNumber) + startColumn, count, buffer);
 }
 
 void CompactHistoryScroll::setMaxNbLines(const int lineCount)
@@ -118,10 +116,10 @@ void CompactHistoryScroll::removeCells()
         int lastLineStart = startOfLine(_lineDatas.size() - 1);
 
         // remove info about this line
-        _lineDatas.pop_back();
+        _lineDatas.popBack(1);
 
         // remove the actual line content
-        _cells.erase(_cells.begin() + lastLineStart, _cells.end());
+        _cells.popBack(_cells.size() - lastLineStart);
     } else {
         _cells.clear();
         _lineDatas.clear();
@@ -148,12 +146,12 @@ void CompactHistoryScroll::setLineProperty(const int lineNumber, LineProperty pr
 
 int CompactHistoryScroll::reflowLines(const int columns, std::map<int, int> *deltas)
 {
-    std::deque<LineData> newLineData;
+    RingBuffer<LineData> newLineData;
 
     auto reflowLineLen = [](int start, int end) {
         return end - start;
     };
-    auto setNewLine = [](std::deque<LineData> &change, unsigned int index, LineProperty flag) {
+    auto setNewLine = [](RingBuffer<LineData> &change, unsigned int index, LineProperty flag) {
         change.push_back({index, flag});
     };
 

@@ -32,6 +32,7 @@ private Q_SLOTS:
     void testHistoryReflow();
     void testHistoryTypeChange();
     void testHistoryFileInterleavedReadWrite();
+    void testCompactHistoryWrapAround();
     void benchmarkCompactHistoryFull();
     void benchmarkHistoryFileAdd();
 

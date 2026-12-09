@@ -239,6 +239,56 @@ void HistoryTest::testHistoryFileInterleavedReadWrite()
     }
 }
 
+// The compact history keeps its cells in a circular buffer; lines of varying
+// length make them wrap around its end at all possible positions
+void HistoryTest::testCompactHistoryWrapAround()
+{
+    CompactHistoryScroll history(10);
+    auto lineLength = [](int line) {
+        return (line * 7) % 23;
+    };
+    auto cell = [](int line, int column) {
+        return Character(uint('A' + (line + column) % 26));
+    };
+    auto verifyLastLines = [&](int lines) {
+        const int kept = history.getLines(); // maximum + 1
+        QVERIFY(kept >= 10 && kept <= 11);
+        for (int i = 0; i < kept; ++i) {
+            const int line = lines - kept + i;
+            QCOMPARE(history.getLineLen(i), lineLength(line));
+            QCOMPARE(history.isWrappedLine(i), line % 3 == 0);
+            QVector<Character> cells(lineLength(line));
+            history.getCells(i, 0, cells.size(), cells.data());
+            for (int column = 0; column < cells.size(); ++column) {
+                QCOMPARE(cells[column], cell(line, column));
+            }
+        }
+    };
+
+    for (int line = 0; line < 1000; ++line) {
+        QVector<Character> cells(lineLength(line));
+        for (int column = 0; column < cells.size(); ++column) {
+            cells[column] = cell(line, column);
+        }
+        history.addCells(cells.constData(), cells.size());
+        LineProperty property;
+        property.flags.f.wrapped = line % 3 == 0;
+        history.addLine(property);
+        if (line >= 10) {
+            verifyLastLines(line + 1);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+        }
+        // Removing the last line and adding it again, as Screen does
+        if (line % 5 == 0 && line >= 10) {
+            history.removeCells();
+            history.addCells(cells.constData(), cells.size());
+            history.addLine(property);
+        }
+    }
+}
+
 // Once the history is full, each new line drops the oldest one. That must not
 // take time proportional to the history size.
 void HistoryTest::benchmarkCompactHistoryFull()

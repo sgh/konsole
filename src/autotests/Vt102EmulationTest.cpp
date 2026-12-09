@@ -496,6 +496,7 @@ void Vt102EmulationTest::benchmarkAsciiOutput()
         text += "line " + QByteArray::number(i) + ": the quick brown fox jumps over the lazy dog\r\n";
     }
     TestEmulation em;
+    em.reset();
     em.setCodec(TestEmulation::Utf8Codec);
     QBENCHMARK {
         em.receiveData(text.constData(), text.size());

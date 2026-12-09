@@ -110,6 +110,7 @@ static const QByteArray &benchmarkData(const QByteArray &kind)
 
 static void setupEmulation(Vt102Emulation &emu, int columns, int history)
 {
+    emu.reset();
     emu.setCodec(QByteArrayLiteral("UTF-8"));
     emu.setImageSize(50, columns);
     if (history < 0)

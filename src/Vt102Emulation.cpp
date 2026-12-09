@@ -772,11 +772,23 @@ void Vt102Emulation::receiveChars(const QVector<uint> &chars)
             const CharCodes &charset = _charset[_currentScreen == _screen[1]];
             if (cc <= 0x7E && !charset.graphic && !charset.pound) {
                 // Plain printable ASCII: hand the whole run to the screen at once
+                const uint *data = chars.constData();
                 qsizetype end = i + 1;
-                while (end < chars.size() && chars[end] >= 0x20 && chars[end] <= 0x7E) {
+                // Check 8 characters at a time, which the compiler vectorizes
+                while (end + 8 <= chars.size()) {
+                    bool printable = true;
+                    for (int j = 0; j < 8; ++j) {
+                        printable &= data[end + j] - 0x20 <= 0x7E - 0x20;
+                    }
+                    if (!printable) {
+                        break;
+                    }
+                    end += 8;
+                }
+                while (end < chars.size() && data[end] >= 0x20 && data[end] <= 0x7E) {
                     ++end;
                 }
-                _currentScreen->displayAsciiRun(chars.constData() + i, int(end - i));
+                _currentScreen->displayAsciiRun(data + i, int(end - i));
                 i = end - 1;
             } else {
                 _currentScreen->displayCharacter(applyCharset(cc));

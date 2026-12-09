@@ -260,10 +260,32 @@ void Emulation::receiveData(const char *text, int length)
 
     bufferedUpdate();
 
+    // In UTF-8, bytes below 0x80 are ASCII and never part of another
+    // character. So when the data is plain ASCII and the decoder holds no
+    // incomplete character, the bytes already are the UCS-4 characters.
+    bool isAscii = false;
+    if (_decoderIsClean && utf8()) {
+        _asciiChars.resize(length);
+        uint *chars = _asciiChars.data();
+        uchar highBits = 0;
+        for (int i = 0; i < length; ++i) {
+            chars[i] = uchar(text[i]);
+            highBits |= uchar(text[i]);
+        }
+        isAscii = highBits < 0x80;
+    }
+
     // send characters to terminal emulator
-    const QString readString = _decoder.decode(QByteArrayView(text, length));
-    const QVector<uint> chars = readString.toUcs4();
-    receiveChars(chars);
+    if (isAscii) {
+        receiveChars(_asciiChars);
+    } else {
+        const QString readString = _decoder.decode(QByteArrayView(text, length));
+        const QVector<uint> chars = readString.toUcs4();
+        receiveChars(chars);
+        if (length > 0) {
+            _decoderIsClean = uchar(text[length - 1]) < 0x80;
+        }
+    }
 
     if (KonsoleSettings::listenForZModemTerminalCodes() == false) {
         return;

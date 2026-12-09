@@ -463,6 +463,31 @@ void Vt102EmulationTest::testBufferedUpdates()
     QCOMPARE(outputChangedSpy.count(), 2);
 }
 
+// receiveData() skips the decoder for plain ASCII, but characters split over
+// several reads, also incomplete ones followed by ASCII, must decode as before
+void Vt102EmulationTest::testReceiveDataSplitUtf8()
+{
+    TestEmulation em;
+    em.reset();
+    em.setCodec(TestEmulation::Utf8Codec);
+    em._currentScreen->clearEntireScreen();
+    QStringDecoder decoder(QStringDecoder::Utf8);
+    QString expected;
+    for (const char *data : {"a\xC3",
+                             "\xA9"
+                             "b",
+                             "\xE2\x82",
+                             "\xAC",
+                             "c\xC3",
+                             "d",
+                             "e"}) {
+        em.receiveData(data, int(strlen(data)));
+        expected += decoder.decode(QByteArrayView(data));
+    }
+    const QString printed = em._currentScreen->text(0, em._currentScreen->getColumns(), Screen::PlainText);
+    QCOMPARE(printed.trimmed(), expected);
+}
+
 // Plain text, as when running "cat" on a big file
 void Vt102EmulationTest::benchmarkAsciiOutput()
 {

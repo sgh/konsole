@@ -33,6 +33,7 @@ private Q_SLOTS:
     void testTokenizingVT52();
 
     void testBufferedUpdates();
+    void testReceiveDataSplitUtf8();
     void benchmarkAsciiOutput();
 
     void testKittyKeyboardPushPopQuery();

@@ -502,6 +502,10 @@ protected:
 
     // decodes an incoming C-style character stream into a unicode QString using
     QStringDecoder _decoder;
+    // false if _decoder may hold an incomplete character from the last data
+    bool _decoderIsClean = true;
+    // UCS-4 buffer for receiveData(), reused to avoid allocations
+    QVector<uint> _asciiChars;
 
     // the current text encoder to send unicode to the terminal
     // (this allows for rendering of non-ASCII characters in text files etc.)
